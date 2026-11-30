@@ -1,0 +1,106 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  :root {
+    --theme-primary: #A595D8;
+    --theme-primary-hover: #9280CD;
+    --theme-on-primary: #241D3D;
+    --theme-primary-text: #624EBD;
+    --theme-soft: #F0EDFC;
+    --theme-soft-text: #513EA5;
+    --theme-bg: #F9F8FE;
+    --theme-surface: #FFFFFF;
+    --theme-surface-muted: #F5F3FC;
+    --theme-border: #E5E0F5;
+    --theme-divider: #EFEBF9;
+    --theme-text: #24233B;
+    --theme-text-muted: #64627F;
+    --theme-pattern-image: none;
+    --theme-pattern-size: auto;
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
+  }
+
+  html {
+    font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    scroll-behavior: smooth;
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
+    width: 100%;
+    max-width: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    min-height: 100vh;
+    background-color: var(--theme-bg);
+    color: var(--theme-text);
+    font-feature-settings: "tnum" 0;
+    transition: background-color 240ms cubic-bezier(0.16, 1, 0.3, 1), color 200ms ease;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100vh;
+  }
+
+  button, a, input, select, textarea, section, article, aside, header, footer, nav, div {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+.theme-pattern-layer {
+  background-image: var(--theme-pattern-image);
+  background-size: var(--theme-pattern-size);
+  background-repeat: repeat;
+  background-position: 0 0;
+}
+
+.bottom-nav-safe {
+  height: calc(62px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.main-bottom-safe {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 1024px) {
+  .main-bottom-safe {
+    padding-bottom: 2.5rem;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', 'Pretendard Variable', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

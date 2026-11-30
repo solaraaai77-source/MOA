@@ -1,0 +1,6 @@
+{
+  "name": "과제ON",
+  "description": "과제는 많아도, 관리는 간단하게. 대학생을 위한 스마트 과제 관리 웹앱 과제ON입니다.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
