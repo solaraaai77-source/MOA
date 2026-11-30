@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MOA | 페이지 이동 중</title>
+    <meta http-equiv="refresh" content="0; url=/MOA/" />
+    <script>
+      (function () {
+        var base = '/MOA/';
+        var l = window.location;
+        if (l.pathname.indexOf(base) === 0) {
+          var rest = l.pathname.slice(base.length);
+          if (rest) {
+            try {
+              sessionStorage.setItem('moa_redirect_path', rest + l.search + l.hash);
+            } catch (e) {}
+          }
+        }
+        l.replace(l.protocol + '//' + l.host + base + (l.search || '') + (l.hash || ''));
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <p>
+        MOA 앱으로 이동 중입니다. 자동으로 이동하지 않으면
+        <a href="/MOA/">여기를 눌러 주세요</a>.
+      </p>
+    </noscript>
+  </body>
+</html>
