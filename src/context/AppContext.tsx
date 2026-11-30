@@ -74,6 +74,14 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function isProfileCompletedAndValid(settings: UserSettings): boolean {
+  return settings.profileCompleted && settings.nickname.trim().length > 0;
+}
+
+function isSampleAssignment(assignment: Assignment): boolean {
+  return Boolean(assignment.isSample || assignment.id.startsWith('seed-'));
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [assignments, setAssignments] = useState<Assignment[]>(() => loadAssignments());
   const [notifications, setNotifications] = useState<NotificationLog[]>(() =>
@@ -93,26 +101,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return Notification.permission;
   });
 
+  const isProfileActive = isProfileCompletedAndValid(settings);
+
   const notifiedKeysRef = useRef(notifiedKeys);
   notifiedKeysRef.current = notifiedKeys;
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
+  const isProfileActiveRef = useRef(isProfileActive);
+  isProfileActiveRef.current = isProfileActive;
+
+  const dashboardActivatedAtRef = useRef<number | null>(
+    isProfileActive ? Date.now() : null
+  );
+
   const assignmentsRef = useRef(assignments);
   assignmentsRef.current = assignments;
 
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
+
+  const clearAllToasts = useCallback(() => {
+    toastTimersRef.current.forEach((timerId) => {
+      window.clearTimeout(timerId);
+    });
+    toastTimersRef.current.clear();
+    setToasts([]);
+  }, []);
+
   const dismissToast = useCallback((id: string) => {
+    const timerId = toastTimersRef.current.get(id);
+    if (timerId !== undefined) {
+      window.clearTimeout(timerId);
+      toastTimersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const dismissToastsForAssignment = useCallback((assignmentId: string) => {
+    setToasts((prev) => {
+      const remaining: ToastItem[] = [];
+      for (const item of prev) {
+        if (item.assignmentId === assignmentId) {
+          const timerId = toastTimersRef.current.get(item.id);
+          if (timerId !== undefined) {
+            window.clearTimeout(timerId);
+            toastTimersRef.current.delete(item.id);
+          }
+        } else {
+          remaining.push(item);
+        }
+      }
+      return remaining;
+    });
   }, []);
 
   const addToast = useCallback(
     (toast: Omit<ToastItem, 'id'>) => {
+      if (!isProfileActiveRef.current) return;
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
-      window.setTimeout(() => {
+      const timerId = window.setTimeout(() => {
+        toastTimersRef.current.delete(id);
         dismissToast(id);
       }, 5000);
+      toastTimersRef.current.set(id, timerId);
     },
     [dismissToast]
   );
@@ -135,8 +188,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeToDocument(settings.themeId, settings.colorMode);
   }, [settings]);
 
-  // Trigger browser system notification when allowed
+  // Trigger browser system notification when allowed and user profile is active
   const fireSystemNotification = useCallback((title: string, body: string) => {
+    if (!isProfileActiveRef.current) return;
     if (
       typeof window !== 'undefined' &&
       'Notification' in window &&
@@ -154,10 +208,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
-  // Foreground reminder polling loop (runs while app is open)
+  // Foreground reminder polling loop (runs only after profile setup is completed)
   const checkDueReminders = useCallback(() => {
+    if (!isProfileActiveRef.current) return;
+
     const now = new Date();
     const nowMs = now.getTime();
+    const activatedAtMs = dashboardActivatedAtRef.current ?? nowMs;
     const currentAssignments = assignmentsRef.current;
     const currentNotified = new Set(notifiedKeysRef.current);
 
@@ -165,21 +222,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const newlyNotifiedKeys: string[] = [];
 
     for (const assignment of currentAssignments) {
+      // Sample assignments remain visible for preview/experience but never trigger real alerts
+      if (isSampleAssignment(assignment)) continue;
       // Completed assignments are strictly excluded from notifications
       if (assignment.status === '완료') continue;
 
       const dueDt = parseDueDateTime(assignment.dueDate, assignment.dueTime);
       const dueMs = dueDt.getTime();
-      // Do not fire stale alerts for assignments that passed more than 24 hours ago
-      if (nowMs - dueMs > 24 * 60 * 60 * 1000) continue;
+      // Skip invalid or already-passed deadlines
+      if (Number.isNaN(dueMs) || nowMs > dueMs) continue;
+
+      const createdMs = new Date(assignment.createdAt).getTime();
+      const itemBaselineRaw = assignment.reminderBaselineAt
+        ? new Date(assignment.reminderBaselineAt).getTime()
+        : createdMs;
+      const itemBaselineMs = Number.isNaN(itemBaselineRaw) ? 0 : itemBaselineRaw;
+      const effectiveStartMs = Math.max(activatedAtMs, itemBaselineMs);
 
       const rules = getReminderMinutesList(assignment.reminders);
       for (const rule of rules) {
         const triggerMs = dueMs - rule.minutesBefore * 60 * 1000;
+        // Never fire bursts for reminder points that already passed before dashboard entry or assignment creation/update
+        if (triggerMs < effectiveStartMs) continue;
+
         const uniqueKey = `${assignment.id}__${rule.code}__${assignment.dueDate}T${assignment.dueTime}`;
         const labelKey = `${assignment.id}__label_${rule.label}__${assignment.dueDate}T${assignment.dueTime}`;
 
-        // Only trigger once when current time reaches triggerMs (and before 24h after due)
+        // Only trigger once when current time reaches triggerMs
         if (
           nowMs >= triggerMs &&
           !currentNotified.has(uniqueKey) &&
@@ -204,6 +273,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
           addToast({
             type: 'reminder',
+            assignmentId: assignment.id,
             title: `${rule.label} · ${assignment.subject}`,
             message: `${assignment.title} 마감 예정 (${assignment.dueTime})`,
           });
@@ -217,19 +287,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (newlyNotifiedKeys.length > 0) {
-      setNotifiedKeys((prev) => [...prev, ...newlyNotifiedKeys]);
+      notifiedKeysRef.current = Array.from(
+        new Set([...notifiedKeysRef.current, ...newlyNotifiedKeys])
+      );
+      setNotifiedKeys((prev) => Array.from(new Set([...prev, ...newlyNotifiedKeys])));
       setNotifications((prev) => [...newLogs, ...prev]);
     }
   }, [addToast, fireSystemNotification]);
 
   useEffect(() => {
+    if (!isProfileActive) {
+      dashboardActivatedAtRef.current = null;
+      clearAllToasts();
+      return;
+    }
+
+    if (dashboardActivatedAtRef.current === null) {
+      dashboardActivatedAtRef.current = Date.now();
+    }
+
     const initialTimer = window.setTimeout(checkDueReminders, 1500);
     const interval = window.setInterval(checkDueReminders, 15000);
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, [checkDueReminders]);
+  }, [isProfileActive, checkDueReminders, clearAllToasts]);
 
   const addAssignment = useCallback(
     (input: Omit<Assignment, 'id' | 'createdAt' | 'updatedAt' | 'completedAt'>) => {
@@ -240,10 +323,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdAt: nowIso,
         updatedAt: nowIso,
         completedAt: input.status === '완료' ? nowIso : undefined,
+        isSample: false,
+        reminderBaselineAt: nowIso,
       };
       setAssignments((prev) => [newItem, ...prev]);
       addToast({
         type: 'success',
+        assignmentId: newItem.id,
         title: '새 과제가 등록되었습니다',
         message: `${newItem.subject} · ${newItem.title}`,
       });
@@ -255,6 +341,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateAssignment = useCallback(
     (id: string, patch: Partial<Omit<Assignment, 'id' | 'createdAt'>>) => {
       const nowIso = new Date().toISOString();
+      const scheduleChanged =
+        patch.dueDate !== undefined ||
+        patch.dueTime !== undefined ||
+        patch.reminders !== undefined;
+
       setAssignments((prev) =>
         prev.map((item) => {
           if (item.id !== id) return item;
@@ -268,21 +359,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ...patch,
             updatedAt: nowIso,
             completedAt,
+            reminderBaselineAt: scheduleChanged ? nowIso : item.reminderBaselineAt,
           };
         })
       );
+      if (patch.status === '완료') {
+        dismissToastsForAssignment(id);
+      }
       addToast({
         type: 'success',
         title: '과제 정보가 수정되었습니다',
         message: '변경 사항이 안전하게 저장되었습니다.',
       });
     },
-    [addToast]
+    [addToast, dismissToastsForAssignment]
   );
 
   const deleteAssignment = useCallback(
     (id: string) => {
       const target = assignmentsRef.current.find((a) => a.id === id);
+      dismissToastsForAssignment(id);
       setAssignments((prev) => prev.filter((item) => item.id !== id));
       addToast({
         type: 'info',
@@ -290,7 +386,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         message: target ? `${target.subject} · ${target.title}` : '항목이 제거되었습니다.',
       });
     },
-    [addToast]
+    [addToast, dismissToastsForAssignment]
   );
 
   const toggleComplete = useCallback(
@@ -312,30 +408,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         })
       );
+      if (toggledToDone) {
+        dismissToastsForAssignment(id);
+      }
       addToast({
         type: toggledToDone ? 'success' : 'info',
         title: toggledToDone ? '과제를 완료했습니다' : '진행 중으로 변경했습니다',
         message: title,
       });
     },
-    [addToast]
+    [addToast, dismissToastsForAssignment]
   );
 
-  const changeStatus = useCallback((id: string, status: AssignmentStatus) => {
-    const nowIso = new Date().toISOString();
-    setAssignments((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status,
-              completedAt: status === '완료' ? item.completedAt ?? nowIso : undefined,
-              updatedAt: nowIso,
-            }
-          : item
-      )
-    );
-  }, []);
+  const changeStatus = useCallback(
+    (id: string, status: AssignmentStatus) => {
+      const nowIso = new Date().toISOString();
+      if (status === '완료') {
+        dismissToastsForAssignment(id);
+      }
+      setAssignments((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status,
+                completedAt: status === '완료' ? item.completedAt ?? nowIso : undefined,
+                updatedAt: nowIso,
+              }
+            : item
+        )
+      );
+    },
+    [dismissToastsForAssignment]
+  );
 
   const markNotificationRead = useCallback((id: string) => {
     setNotifications((prev) =>
@@ -372,6 +477,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const department = profile.department.trim();
       const grade = profile.grade.trim();
       const major = [department, grade].filter(Boolean).join(' ');
+      if (nickname.length > 0) {
+        dashboardActivatedAtRef.current = Date.now();
+      }
       setSettings((prev) => ({
         ...prev,
         nickname,
@@ -379,13 +487,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         department,
         grade,
         major,
-        profileCompleted: true,
+        profileCompleted: nickname.length > 0,
       }));
     },
     []
   );
 
   const resetUserProfile = useCallback(() => {
+    dashboardActivatedAtRef.current = null;
+    isProfileActiveRef.current = false;
+    clearAllToasts();
     setSettings((prev) => ({
       ...prev,
       nickname: '',
@@ -395,12 +506,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       major: '',
       profileCompleted: false,
     }));
-    addToast({
-      type: 'info',
-      title: '사용자 정보를 초기화했습니다',
-      message: '새 프로필 정보를 입력해 다시 시작할 수 있습니다. 과제와 테마는 유지됩니다.',
-    });
-  }, [addToast]);
+  }, [clearAllToasts]);
 
   const setTheme = useCallback((themeId: ThemeId) => {
     setSettings((prev) => ({
@@ -431,6 +537,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [addToast]);
 
   const requestBrowserNotificationPermission = useCallback(async () => {
+    if (!isProfileActiveRef.current) {
+      return;
+    }
+
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setBrowserPermission('unsupported');
       addToast({
@@ -469,6 +579,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [addToast]);
 
   const sendTestNotification = useCallback(() => {
+    if (!isProfileActiveRef.current) return;
     const now = new Date();
     const log: NotificationLog = {
       id: `notif-test-${Date.now()}`,

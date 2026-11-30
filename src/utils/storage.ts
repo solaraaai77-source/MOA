@@ -61,6 +61,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       reminders: { presets: ['3d', '1d', '3h'], customEnabled: false },
       createdAt: createdIso,
       updatedAt: createdIso,
+      isSample: true,
     },
     {
       id: 'seed-2',
@@ -75,6 +76,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       reminders: { presets: ['3d', '1d', '3h'], customEnabled: true, customMinutesBefore: 60 },
       createdAt: createdIso,
       updatedAt: createdIso,
+      isSample: true,
     },
     {
       id: 'seed-3',
@@ -89,6 +91,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       reminders: { presets: ['1d', '3h'], customEnabled: false },
       createdAt: createdIso,
       updatedAt: createdIso,
+      isSample: true,
     },
     {
       id: 'seed-4',
@@ -103,6 +106,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       reminders: { presets: ['1d'], customEnabled: false },
       createdAt: createdIso,
       updatedAt: createdIso,
+      isSample: true,
     },
     {
       id: 'seed-5',
@@ -117,6 +121,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       reminders: { presets: ['3d', '1d'], customEnabled: false },
       createdAt: createdIso,
       updatedAt: createdIso,
+      isSample: true,
     },
     {
       id: 'seed-6',
@@ -131,6 +136,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       reminders: { presets: ['1d'], customEnabled: false },
       createdAt: createdIso,
       updatedAt: createdIso,
+      isSample: true,
     },
     {
       id: 'seed-7',
@@ -146,6 +152,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       createdAt: createdIso,
       updatedAt: createdIso,
       completedAt: createdIso,
+      isSample: true,
     },
     {
       id: 'seed-8',
@@ -161,6 +168,7 @@ export function createSeedAssignments(now: Date = new Date()): Assignment[] {
       createdAt: createdIso,
       updatedAt: createdIso,
       completedAt: createdIso,
+      isSample: true,
     },
   ];
 }

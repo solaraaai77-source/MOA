@@ -25,6 +25,8 @@ export interface Assignment {
   createdAt: string;
   updatedAt: string;
   completedAt?: string;
+  isSample?: boolean;
+  reminderBaselineAt?: string;
 }
 
 export interface NotificationLog {
@@ -96,6 +98,7 @@ export type DashboardTab =
 
 export interface ToastItem {
   id: string;
+  assignmentId?: string;
   title: string;
   message: string;
   type: 'reminder' | 'success' | 'info' | 'warning';
